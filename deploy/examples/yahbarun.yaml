@@ -1,0 +1,24 @@
+apiVersion: loadtest.yahba.dev/v1alpha1
+kind: YahbaRun
+metadata:
+  name: example-check
+  namespace: default
+spec:
+  image: ghcr.io/rnemeth90/yahba:operator
+  agentCount: 2
+  runTimeoutSeconds: 900
+  test:
+    url: http://example-service.default.svc.cluster.local/health
+    method: GET
+    requests: 1000
+    rps: 100
+    workers: 20
+    requestTimeoutSeconds: 10
+    # Optional: secret keys are read in this namespace and are not written
+    # into the YahbaRun spec or status.
+    # headersSecretKeyRef:
+    #   name: example-request
+    #   key: headers
+    # bodySecretKeyRef:
+    #   name: example-request
+    #   key: body

@@ -7,20 +7,22 @@ import "github.com/rnemeth90/yahba/internal/report"
 // The coordinator receives the full config from the user, then sends
 // a modified copy to each agent with requests/RPS split evenly.
 type TestConfig struct {
-	URL              string `json:"url"`
-	Method           string `json:"method"`
-	Headers          string `json:"headers"`
-	Body             string `json:"body"`
-	Requests         int    `json:"requests"`
-	RPS              int    `json:"rps"`
-	Workers          int    `json:"workers"`
-	Timeout          int    `json:"timeout"`
-	Insecure         bool   `json:"insecure"`
-	KeepAlive        bool   `json:"keep_alive"`
-	HTTP2            bool   `json:"http2"`
-	Compression      bool   `json:"compression"`
-	ReuseConnections bool   `json:"reuse_connections"`
-	RandomUserAgent  bool   `json:"random_user_agent"`
+	URL              string   `json:"url"`
+	Method           string   `json:"method"`
+	Headers          string   `json:"headers"`
+	Body             string   `json:"body"`
+	Requests         int      `json:"requests"`
+	RPS              int      `json:"rps"`
+	AgentCount       int      `json:"agent_count,omitempty"`
+	AgentNames       []string `json:"agent_names,omitempty"`
+	Workers          int      `json:"workers"`
+	Timeout          int      `json:"timeout"`
+	Insecure         bool     `json:"insecure"`
+	KeepAlive        bool     `json:"keep_alive"`
+	HTTP2            bool     `json:"http2"`
+	Compression      bool     `json:"compression"`
+	ReuseConnections bool     `json:"reuse_connections"`
+	RandomUserAgent  bool     `json:"random_user_agent"`
 }
 
 // AgentRegistration is the request body for agent registration

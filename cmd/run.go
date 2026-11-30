@@ -334,7 +334,11 @@ func submitDistributedRequest(ctx context.Context, c config.Config) (*report.Rep
 
 	c.Logger.Info("Submitting distributed test to coordinator at %s", coordinatorAddr)
 
-	resp, err := http.Post("http://"+coordinatorAddr+"/api/v1/tests", "application/json", bytes.NewReader(body))
+	endpoint, err := api.CoordinatorEndpoint(coordinatorAddr, "/api/v1/tests")
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.Post(endpoint, "application/json", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("could not reach coordinator: %w", err)
 	}
@@ -388,7 +392,11 @@ func submitDistributedRequest(ctx context.Context, c config.Config) (*report.Rep
 
 // pollTestStatus fetches the current status of a distributed test.
 func pollTestStatus(testID string) (*api.TestStatusResponse, error) {
-	resp, err := http.Get("http://" + coordinatorAddr + "/api/v1/tests/" + testID)
+	endpoint, err := api.CoordinatorEndpoint(coordinatorAddr, "/api/v1/tests/"+testID)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.Get(endpoint)
 	if err != nil {
 		return nil, err
 	}

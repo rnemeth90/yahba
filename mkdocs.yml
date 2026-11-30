@@ -1,0 +1,14 @@
+site_name: YAHBA
+site_description: HTTP load testing CLI, distributed runner, and Kubernetes operator
+repo_url: https://github.com/rnemeth90/yahba
+edit_uri: edit/main/docs/
+docs_dir: docs
+
+nav:
+  - Overview: index.md
+  - Architecture: architecture.md
+  - Usage: usage.md
+  - Kubernetes operator: operator.md
+
+plugins:
+  - techdocs-core

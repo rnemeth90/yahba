@@ -1,11 +1,14 @@
 package coordinator
 
 import (
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"sync"
 	"time"
 
@@ -35,29 +38,69 @@ type testState struct {
 
 // Coordinator manages agents and distributed tests.
 type Coordinator struct {
-	mu     sync.RWMutex
-	agents map[string]*agentState
-	tests  map[string]*testState
-	work   map[string]*api.WorkAssignment // agentID -> pending assignment
-	logger *logger.Logger
-	port   string
+	mu            sync.RWMutex
+	agents        map[string]*agentState
+	tests         map[string]*testState
+	work          map[string]*api.WorkAssignment // agentID -> pending assignment
+	submissions   map[string]submission
+	logger        *logger.Logger
+	listenAddress string
+}
+
+type submission struct {
+	testID      string
+	fingerprint [32]byte
 }
 
 // New creates a new Coordinator.
-func New(port string, log *logger.Logger) *Coordinator {
+func New(listenAddress string, log *logger.Logger) *Coordinator {
 	return &Coordinator{
-		agents: make(map[string]*agentState),
-		tests:  make(map[string]*testState),
-		work:   make(map[string]*api.WorkAssignment),
-		logger: log,
-		port:   port,
+		agents:        make(map[string]*agentState),
+		tests:         make(map[string]*testState),
+		work:          make(map[string]*api.WorkAssignment),
+		submissions:   make(map[string]submission),
+		logger:        log,
+		listenAddress: listenAddress,
 	}
 }
 
 // Run starts the coordinator HTTP server.
-func (c *Coordinator) Run() error {
+func (c *Coordinator) Run(ctx context.Context) error {
+	server := &http.Server{
+		Addr:              c.listenAddress,
+		Handler:           c.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	serveErr := make(chan error, 1)
+
+	go func() {
+		err := server.ListenAndServe()
+		if err != nil && err != http.ErrServerClosed {
+			serveErr <- err
+		}
+	}()
+
+	c.logger.Info("Coordinator listening on %s", c.listenAddress)
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdownCtx)
+	}
+}
+
+// Handler returns the coordinator HTTP API.
+func (c *Coordinator) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
 	mux.HandleFunc("POST /api/v1/register", c.handleRegister)
 	mux.HandleFunc("GET /api/v1/agents", c.handleListAgents)
 	mux.HandleFunc("POST /api/v1/tests", c.handleSubmitTest)
@@ -65,8 +108,7 @@ func (c *Coordinator) Run() error {
 	mux.HandleFunc("GET /api/v1/work/{agentID}", c.handleGetWork)
 	mux.HandleFunc("POST /api/v1/results/{agentID}", c.handlePostResults)
 
-	c.logger.Info("Coordinator listening on %s", c.port)
-	return http.ListenAndServe("127.0.0.1:"+c.port, mux)
+	return mux
 }
 
 // --- Handlers ---
@@ -118,35 +160,95 @@ func (c *Coordinator) handleSubmitTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	encodedConfig, err := json.Marshal(tc)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "invalid test configuration"})
+		return
+	}
+	fingerprint := sha256.Sum256(encodedConfig)
+	idempotencyKey := r.Header.Get("Idempotency-Key")
+	if len(idempotencyKey) > 200 {
+		writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "Idempotency-Key must be at most 200 characters"})
+		return
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Find idle agents
-	var idleAgents []string
-	for id, a := range c.agents {
-		if a.Status == "idle" {
-			idleAgents = append(idleAgents, id)
+	if tc.AgentCount < 0 {
+		writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "agent count cannot be negative"})
+		return
+	}
+
+	if idempotencyKey != "" {
+		if existing, ok := c.submissions[idempotencyKey]; ok {
+			if existing.fingerprint != fingerprint {
+				writeJSON(w, http.StatusConflict, api.ErrorResponse{Error: "Idempotency-Key was already used with a different test configuration"})
+				return
+			}
+			writeJSON(w, http.StatusOK, api.TestSubmissionResponse{TestID: existing.testID})
+			return
 		}
 	}
 
-	if len(idleAgents) == 0 {
+	// Find idle agents.
+	var availableAgents []string
+	agentsByName := make(map[string]string, len(c.agents))
+	for id, a := range c.agents {
+		if a.Status == "idle" {
+			availableAgents = append(availableAgents, id)
+			agentsByName[a.Info.Name] = id
+		}
+	}
+	sort.Strings(availableAgents)
+
+	if len(availableAgents) == 0 {
 		writeJSON(w, http.StatusConflict, api.ErrorResponse{Error: "no idle agents available"})
+		return
+	}
+	agentCount := len(availableAgents)
+	if tc.AgentCount > 0 {
+		if tc.AgentCount > len(availableAgents) {
+			writeJSON(w, http.StatusConflict, api.ErrorResponse{Error: "not enough idle agents available"})
+			return
+		}
+		agentCount = tc.AgentCount
+	}
+	idleAgents := availableAgents[:agentCount]
+	if len(tc.AgentNames) > 0 {
+		if len(tc.AgentNames) != agentCount {
+			writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "agent_names must match the requested agent count"})
+			return
+		}
+		idleAgents = make([]string, 0, agentCount)
+		seenNames := make(map[string]bool, agentCount)
+		for _, name := range tc.AgentNames {
+			if seenNames[name] {
+				writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "agent_names must be unique"})
+				return
+			}
+			seenNames[name] = true
+			id, ok := agentsByName[name]
+			if !ok {
+				writeJSON(w, http.StatusConflict, api.ErrorResponse{Error: "requested agent is not idle"})
+				return
+			}
+			idleAgents = append(idleAgents, id)
+		}
+	}
+	if tc.Requests < agentCount || tc.RPS < agentCount {
+		writeJSON(w, http.StatusBadRequest, api.ErrorResponse{Error: "requests and RPS must be at least the number of agents"})
 		return
 	}
 
 	testID := generateID()
-	agentCount := len(idleAgents)
 	requestsPerAgent := tc.Requests / agentCount
 	rpsPerAgent := tc.RPS / agentCount
-	remainder := tc.Requests % agentCount
+	requestRemainder := tc.Requests % agentCount
+	rpsRemainder := tc.RPS % agentCount
 
-	// Ensure at least 1 RPS per agent
-	if rpsPerAgent < 1 {
-		rpsPerAgent = 1
-	}
-
-	c.logger.Info("Test %s: distributing %d requests across %d agents (%d each, %d remainder)",
-		testID, tc.Requests, agentCount, requestsPerAgent, remainder)
+	c.logger.Info("Test %s: distributing %d requests at %d RPS across %d agents",
+		testID, tc.Requests, tc.RPS, agentCount)
 
 	ts := &testState{
 		ID:        testID,
@@ -157,6 +259,9 @@ func (c *Coordinator) handleSubmitTest(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Now(),
 	}
 	c.tests[testID] = ts
+	if idempotencyKey != "" {
+		c.submissions[idempotencyKey] = submission{testID: testID, fingerprint: fingerprint}
+	}
 
 	// Create work assignments for each agent
 	for i, agentID := range idleAgents {
@@ -164,9 +269,11 @@ func (c *Coordinator) handleSubmitTest(w http.ResponseWriter, r *http.Request) {
 		agentConfig.Requests = requestsPerAgent
 		agentConfig.RPS = rpsPerAgent
 
-		// First agent picks up the remainder
-		if i == 0 {
-			agentConfig.Requests += remainder
+		if i < requestRemainder {
+			agentConfig.Requests++
+		}
+		if i < rpsRemainder {
+			agentConfig.RPS++
 		}
 
 		c.work[agentID] = &api.WorkAssignment{
@@ -199,6 +306,11 @@ func (c *Coordinator) handleGetTest(w http.ResponseWriter, r *http.Request) {
 		ReportsReceived: len(ts.Reports),
 		Report:          ts.AggregatedReport,
 		Error:           ts.Error,
+	}
+	if r.URL.Query().Get("summary") == "true" && resp.Report != nil {
+		summary := *resp.Report
+		summary.Results = nil
+		resp.Report = &summary
 	}
 
 	writeJSON(w, http.StatusOK, resp)
@@ -319,6 +431,7 @@ func mergeReports(reports map[string]*report.Report, cfg api.TestConfig) report.
 		seconds := merged.Duration.Seconds()
 		merged.Throughput.BytesSentPerSecond = float64(merged.Throughput.TotalBytesSent) / seconds
 		merged.Throughput.BytesReceivedPerSecond = float64(merged.Throughput.TotalBytesReceived) / seconds
+		merged.Throughput.RequestsPerSecond = float64(merged.TotalRequests) / seconds
 	}
 
 	merged.CalculateLatencyMetrics()

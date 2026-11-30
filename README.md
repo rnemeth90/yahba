@@ -143,6 +143,47 @@ requests:
 | `requests`   | No       | `1`     | Total number of requests to send for this entry.                        |
 | `depends_on` | No       | `""`    | Name of another request that must complete first. Cannot form a cycle.  |
 
+## Kubernetes Operator
+
+The operator runs distributed tests through a namespaced `YahbaRun` custom
+resource. Each run gets its own coordinator and fixed-size agent pool. The
+operator publishes the summary in `.status.summary` and removes the run's
+workloads after it completes. Full per-request results are not stored in the
+custom resource.
+
+Build and publish the YAHBA image, then install the CRD and operator:
+
+```bash
+make docker-build IMAGE=ghcr.io/your-org/yahba:tag
+docker push ghcr.io/your-org/yahba:tag
+```
+
+Update the image in `deploy/manager/deployment.yaml` and the run example, then
+install:
+
+```bash
+kubectl apply -k deploy
+```
+
+Create a run by applying `deploy/examples/yahbarun.yaml`, changing the image
+and target to a system you are authorized to test:
+
+```bash
+kubectl apply -f deploy/examples/yahbarun.yaml
+kubectl get yahbaruns
+kubectl get yahbarun example-check -o yaml
+```
+
+The request rate is capped at 1000 RPS and the agent count at 32. `POST` and
+`PUT` bodies and custom headers are read from Secret key references in the
+same namespace as the `YahbaRun`. The operator requires permission to read
+Secrets in namespaces where it watches runs. Header values use YAHBA's
+`Key:Value,Key:Value` format; a body Secret key supplies the request payload.
+
+The coordinator/agent control API currently uses in-cluster HTTP. Use it only
+in a trusted cluster/network; TLS and authentication for that control channel
+are not implemented yet.
+
 ---
 
 ## Contributing

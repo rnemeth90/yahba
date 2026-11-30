@@ -1,0 +1,206 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: yabharuns.loadtest.yahba.dev
+spec:
+  group: loadtest.yahba.dev
+  scope: Namespaced
+  names:
+    plural: yabharuns
+    singular: yahbarun
+    kind: YahbaRun
+    shortNames:
+      - ybr
+    categories:
+      - yahba
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Agents
+          type: integer
+          jsonPath: .status.agentCount
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - image
+                - test
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: YahbaRun spec is immutable after creation
+                - rule: self.test.requests >= self.agentCount && self.test.rps >= self.agentCount
+                  message: requests and RPS must be at least agentCount
+              properties:
+                image:
+                  type: string
+                  minLength: 1
+                agentCount:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                  maximum: 32
+                  default: 1
+                runTimeoutSeconds:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                  maximum: 86400
+                  default: 3600
+                test:
+                  type: object
+                  required:
+                    - url
+                    - requests
+                    - rps
+                  properties:
+                    url:
+                      type: string
+                      minLength: 1
+                    method:
+                      type: string
+                      enum:
+                        - GET
+                        - HEAD
+                        - POST
+                        - PUT
+                        - DELETE
+                      default: GET
+                    requests:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 1000000
+                    rps:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 1000
+                    workers:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 1000
+                      default: 10
+                    requestTimeoutSeconds:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 3600
+                      default: 10
+                    headersSecretKeyRef:
+                      type: object
+                      required:
+                        - name
+                        - key
+                      properties:
+                        name:
+                          type: string
+                        key:
+                          type: string
+                        optional:
+                          type: boolean
+                    bodySecretKeyRef:
+                      type: object
+                      required:
+                        - name
+                        - key
+                      properties:
+                        name:
+                          type: string
+                        key:
+                          type: string
+                        optional:
+                          type: boolean
+                    insecure:
+                      type: boolean
+                    keepAlive:
+                      type: boolean
+                    http2:
+                      type: boolean
+                    compression:
+                      type: boolean
+                    reuseConnections:
+                      type: boolean
+                    randomUserAgent:
+                      type: boolean
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Provisioning
+                    - Running
+                    - Succeeded
+                    - Failed
+                testID:
+                  type: string
+                agentCount:
+                  type: integer
+                  format: int32
+                reportsReceived:
+                  type: integer
+                  format: int32
+                submissionAttempted:
+                  type: boolean
+                runtimeFingerprint:
+                  type: string
+                startedAt:
+                  type: string
+                  format: date-time
+                completedAt:
+                  type: string
+                  format: date-time
+                message:
+                  type: string
+                summary:
+                  type: object
+                  required:
+                    - totalRequests
+                    - successes
+                    - failures
+                    - requestsPerSecond
+                    - duration
+                  properties:
+                    totalRequests:
+                      type: integer
+                      format: int32
+                    successes:
+                      type: integer
+                      format: int32
+                    failures:
+                      type: integer
+                      format: int32
+                    requestsPerSecond:
+                      type: number
+                      format: double
+                    duration:
+                      type: string
+                    latencyP50:
+                      type: string
+                    latencyP95:
+                      type: string
+                    latencyP99:
+                      type: string

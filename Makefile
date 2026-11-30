@@ -2,6 +2,7 @@ BINARY_NAME = yahba
 MODULE = github.com/rnemeth90/yahba
 BUILD_DIR = build/bin
 LDFLAGS = -ldflags="-X main.version=$(VERSION)"
+IMAGE ?= ghcr.io/rnemeth90/yahba:operator
 
 TARGETS = \
 	linux-386 \
@@ -13,10 +14,19 @@ TARGETS = \
 	windows-386 \
 	windows-amd64
 
-.PHONY: build test format clean release tag help check-version
+.PHONY: build test format clean release tag help check-version docker-build docker-push deploy
 
 build: ## build for the current platform
 	go build -o $(BINARY_NAME) .
+
+docker-build: ## Build the YAHBA operator image (set IMAGE to override)
+	docker build -t $(IMAGE) .
+
+docker-push: ## Push the YAHBA operator image (set IMAGE to override)
+	docker push $(IMAGE)
+
+deploy: ## Install the YAHBA operator into the current Kubernetes context
+	kubectl apply -k deploy
 
 test: ## run all tests
 	go test ./...

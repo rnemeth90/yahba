@@ -98,8 +98,12 @@ func (a *Agent) register() error {
 		return err
 	}
 
+	endpoint, err := api.CoordinatorEndpoint(a.coordinatorURL, "/api/v1/register")
+	if err != nil {
+		return err
+	}
 	resp, err := http.Post(
-		"http://"+a.coordinatorURL+"/api/v1/register",
+		endpoint,
 		"application/json",
 		bytes.NewReader(body),
 	)
@@ -124,7 +128,11 @@ func (a *Agent) register() error {
 // pollForWork asks the coordinator for a work assignment.
 // Returns nil, nil when no work is available.
 func (a *Agent) pollForWork() (*api.WorkAssignment, error) {
-	resp, err := http.Get("http://" + a.coordinatorURL + "/api/v1/work/" + a.id)
+	endpoint, err := api.CoordinatorEndpoint(a.coordinatorURL, "/api/v1/work/"+a.id)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.Get(endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +216,11 @@ func (a *Agent) reportResults(testID string, rpt *report.Report) error {
 		return err
 	}
 
-	url := fmt.Sprintf("http://%s/api/v1/results/%s?test_id=%s", a.coordinatorURL, a.id, testID)
+	endpoint, err := api.CoordinatorEndpoint(a.coordinatorURL, "/api/v1/results/"+a.id)
+	if err != nil {
+		return err
+	}
+	url := endpoint + "?test_id=" + testID
 	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
 	if err != nil {
 		return err
