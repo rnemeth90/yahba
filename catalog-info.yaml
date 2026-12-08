@@ -19,3 +19,30 @@ spec:
   type: tool
   lifecycle: experimental
   owner: group:default/geekyryan
+  providesApi:
+    - yahba-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: yahba-api
+  description: the yahba api
+spec:
+  type: openapi
+  lifecycle: experimental
+  apiProvidedBy: yahba
+  owner: geekyryan
+  definition: |
+    openapi: "3.0.0"
+    info:
+      version: 1.0.0
+      title: Yahba API
+      license:
+        name: MIT
+    servers:
+      - url: http://artist.spotify.net/v1
+    paths:
+      /artists:
+        get:
+          summary: List all artists
+    ...
