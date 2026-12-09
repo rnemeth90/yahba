@@ -1,0 +1,13 @@
+site_name: 'yahba-docs'
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+
+theme:
+  name: material
+
+docs_dir: docs # default directory
+
+plugins:
+  - techdocs-core
