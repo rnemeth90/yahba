@@ -53,7 +53,7 @@ func TestLogLevelBehavior(t *testing.T) {
 
 	for _, tt := range tests {
 		var buf bytes.Buffer
-		l := Newlogger_(tt.setLevel, "stdout", false)
+		l := New(tt.setLevel, "stdout", false)
 		l.Logger.SetOutput(&buf) // Redirect output to buffer for testing
 
 		switch tt.logLevel {
@@ -103,7 +103,7 @@ func TestSetOutputDestination(t *testing.T) {
 
 	l.Info("Test file output message")
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("failed to read log file: %v", err)
 	}
