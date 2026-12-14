@@ -8,6 +8,7 @@ metadata:
     github.com/project-slug: rnemeth90/yahba
     backstage.io/techdocs-ref: dir:.
   tags:
+  :wqa!
     - go
     - load-testing
     - kubernetes

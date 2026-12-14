@@ -47,10 +47,10 @@
 
 #### In Progress
 - [ ] **Distributed Load Generation**: Coordinate multiple YAHBA agents to generate load from different machines. The `server` subcommand is already a seed for this. A controller node could distribute jobs across agents and aggregate results into a single report.
+- [ ] **Linear Ramp**: In addition to the step ramp  up in modes.go, we should support a linear ramp
 
 #### Pending Tasks / Feature ideas
 
-- [ ] **Linear Ramp**: In addition to the step ramp  up in modes.go, we should support a linear ramp
 - [ ] **Plugin System**: Enable extensibility for custom report formats, etc.
 - [ ] **Rate Limiting Logic**: Implement logic for rate limiting (e.g., exponential backoffs for failed requests).
 - [ ] **Comparison Mode**: Run the same test against two endpoints (e.g., old vs. new deployment) and produce a side-by-side diff of latency, throughput, and error rates. Useful for regression testing and deploy confidence checks.
