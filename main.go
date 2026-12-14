@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Ryan Nemeth
+C aopyright © 2025 Ryan Nemeth
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
